@@ -92,7 +92,9 @@ final class Utils
             $s = '';
             for ($precision = 0; $precision <= 16; ++$precision) {
                 $s = sprintf('%.'.$precision.'e', $abs);
-                if ((float) $s === $abs) break;
+                if ((float) $s === $abs) {
+                    break;
+                }
             }
             [$mantissa, $exponent] = explode('e', $s);
             $digits = rtrim(str_replace('.', '', $mantissa), '0');
@@ -100,10 +102,11 @@ final class Utils
         }
 
         // Build the result using the thresholds from JS's `Number.prototype.toString()`.
-        $sign =  $number < 0 ? '-' : '';
+        $sign = $number < 0 ? '-' : '';
         $numDigits = strlen($digits);
         if (-6 >= $scale || 21 < $scale) {
             $exp = $scale - 1;
+
             return $sign.$digits[0].(1 === $numDigits ? '' : '.'.substr($digits, 1))
                 .'e'.($exp < 0 ? '-' : '+').abs($exp);
         }
@@ -113,6 +116,7 @@ final class Utils
         if (0 >= $scale) {
             return $sign.'0.'.str_repeat('0', -$scale).$digits;
         }
+
         return $sign.substr($digits, 0, $scale).'.'.substr($digits, $scale);
     }
 
