@@ -1,8 +1,8 @@
 {
   "intelephense.environment.phpVersion": "8.1.0",
-  // On Linux, replace "phpdebug.bat" with "XDEBUG_MODE=debug php".
+  // On Linux, replace "cmd /c phpdebug.bat" with "XDEBUG_MODE=debug php".
   // To make debugging work, you also need xdebug.start_with_request=yes in php.ini!
-  "phpunit.php": "phpdebug.bat",
+  "phpunit.command": "cmd /c phpdebug.bat ${phpargs} \"${phpunit}\" ${phpunitargs}",
   "phpunit.args": [
     "-c",
     "phpunit.xml"
