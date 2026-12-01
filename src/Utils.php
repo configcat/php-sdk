@@ -41,37 +41,79 @@ final class Utils
         }
     }
 
-    public static function numberToString(float|int $number): string
+    /**
+     * Converts the numeric value to the canonical, cross-platform string representation specified for
+     * automatic conversions in feature flag evaluation (namely, the format defined by JavaScript's
+     * <c>Number.prototype.toString()</c>).
+     *
+     * @param float|int $number the value to convert
+     *
+     * @return string the result string
+     */
+    public static function numberToCanonicalString(float|int $number): string
     {
+        $number = (float) $number;
+
+        if (0.0 === $number) {
+            return '0';
+        }
         if (is_nan($number)) {
             return 'NaN';
         }
         if (is_infinite($number)) {
             return $number > 0 ? 'Infinity' : '-Infinity';
         }
-        if (!$number) {
-            return '0';
-        }
 
         $abs = abs($number);
-        if (1e-6 <= $abs && $abs < 1e21) {
-            $exp = 0;
+
+        if ('-1' === ini_get('serialize_precision') && ($s = json_encode($abs)) !== false) {
+            // Fast path: with serialize_precision = -1, PHP already produces the shortest round-trip representation.
+            $expPos = strpos($s, 'e');
+            if (false === $expPos) {
+                $mantissa = $s;
+                $scale = 0;
+            } else {
+                $mantissa = substr($s, 0, $expPos);
+                $scale = (int) substr($s, $expPos + 1);
+            }
+            $decPointPos = strpos($mantissa, '.');
+            if (false === $decPointPos) {
+                $digits = $mantissa;
+                $scale += strlen($mantissa);
+            } else {
+                $digits = substr($mantissa, 0, $decPointPos).substr($mantissa, $decPointPos + 1);
+                $scale += $decPointPos;
+            }
+            $trimmed = ltrim($digits, '0');
+            $scale -= strlen($digits) - strlen($trimmed);
+            $digits = rtrim($trimmed, '0');
         } else {
-            $exp = self::getExponent($abs);
-            $number /= pow(10, $exp);
+            // Fallback: searches for the shortest representation that round-trips.
+            $s = '';
+            for ($precision = 0; $precision <= 16; ++$precision) {
+                $s = sprintf('%.'.$precision.'e', $abs);
+                if ((float) $s === $abs) break;
+            }
+            [$mantissa, $exponent] = explode('e', $s);
+            $digits = rtrim(str_replace('.', '', $mantissa), '0');
+            $scale = (int) $exponent + 1;
         }
 
-        // NOTE: number_format can't really deal with 17 decimal places,
-        // e.g. number_format(0.1, 17, '.', '') results in '0.10000000000000001'.
-        // So we need to manually calculate the actual number of significant decimals.
-        $decimals = self::getSignificantDecimals($number);
-
-        $str = number_format($number, $decimals, '.', '');
-        if ($exp) {
-            $str .= ($exp > 0 ? 'e+' : 'e').number_format($exp, 0, '.', '');
+        // Build the result using the thresholds from JS's `Number.prototype.toString()`.
+        $sign =  $number < 0 ? '-' : '';
+        $numDigits = strlen($digits);
+        if (-6 >= $scale || 21 < $scale) {
+            $exp = $scale - 1;
+            return $sign.$digits[0].(1 === $numDigits ? '' : '.'.substr($digits, 1))
+                .'e'.($exp < 0 ? '-' : '+').abs($exp);
         }
-
-        return $str;
+        if ($numDigits <= $scale) {
+            return $sign.$digits.str_repeat('0', $scale - $numDigits);
+        }
+        if (0 >= $scale) {
+            return $sign.'0.'.str_repeat('0', -$scale).$digits;
+        }
+        return $sign.substr($digits, 0, $scale).'.'.substr($digits, $scale);
     }
 
     public static function numberFromString(string $str): false|float
@@ -181,35 +223,5 @@ final class Utils
         }
 
         return false;
-    }
-
-    private static function getExponent(float|int $abs): int
-    {
-        $exp = log10($abs);
-        $ceil = ceil($exp);
-
-        return (int) (abs($exp - $ceil) < PHP_FLOAT_EPSILON ? $ceil : floor($exp));
-    }
-
-    // Based on: https://stackoverflow.com/a/31888253/8656352
-    private static function getSignificantDecimals(float|int $number): int
-    {
-        if (!$number) {
-            return 0;
-        }
-
-        $number = abs($number);
-        $exp = min(0, self::getExponent($number));
-
-        for (; $exp > -17; --$exp) {
-            $fracr = round($number, -$exp, PHP_ROUND_HALF_UP);
-            // NOTE: PHP_FLOAT_EPSILON is the same as JavaScript's Number.EPSILON
-            // (https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/EPSILON).
-            if (abs($number - $fracr) < $number * 10.0 * PHP_FLOAT_EPSILON) {
-                break;
-            }
-        }
-
-        return min(17, -$exp);
     }
 }
