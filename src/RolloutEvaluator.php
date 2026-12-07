@@ -1066,11 +1066,11 @@ final class RolloutEvaluator
             return $attributeValue;
         }
         if (is_double($attributeValue) || is_int($attributeValue)) {
-            return Utils::numberToString($attributeValue);
+            return Utils::numberToCanonicalString($attributeValue);
         }
         if ($attributeValue instanceof DateTimeInterface) {
             if (is_double($unixTimeSeconds = Utils::dateTimeToUnixTimeSeconds($attributeValue))) {
-                return Utils::numberToString($unixTimeSeconds);
+                return Utils::numberToCanonicalString($unixTimeSeconds);
             }
         } elseif (Utils::isStringList($attributeValue)
             && ($stringArrayJson = json_encode($attributeValue, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))) {
